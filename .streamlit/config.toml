@@ -1,0 +1,18 @@
+[client]
+showSidebarNavigation = false
+toolbarMode = "minimal"
+
+[theme]
+base = "dark"
+primaryColor = "#7C5CFF"
+backgroundColor = "#080C17"
+secondaryBackgroundColor = "#0F1629"
+textColor = "#F1F5F9"
+borderColor = "#1E293B"
+linkColor = "#8B75FF"
+linkUnderline = false
+baseRadius = "12px"
+buttonRadius = "10px"
+showSidebarBorder = false
+font = "sans serif"
+chartCategoricalColors = ["#7C5CFF", "#3B82F6", "#34D399", "#FBBF24", "#F472B6", "#60A5FA"]
