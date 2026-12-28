@@ -20,6 +20,7 @@ BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
 
 def init_session_state() -> None:
     defaults = {
+        "is_authenticated": False,
         "access_token": None,
         "refresh_token": None,
         "user": None,
@@ -38,17 +39,40 @@ def init_session_state() -> None:
 
 def is_authenticated() -> bool:
     init_session_state()
-    return bool(st.session_state.get("access_token") and st.session_state.get("user"))
+    user = st.session_state.get("user")
+    token = st.session_state.get("access_token")
+    has_session = bool(
+        isinstance(token, str)
+        and token.strip()
+        and isinstance(user, dict)
+        and user.get("id")
+    )
+    if st.session_state.get("is_authenticated") != has_session:
+        st.session_state["is_authenticated"] = has_session
+    return has_session
 
 
-def set_auth_session(user: dict[str, Any], access_token: str, refresh_token: str | None = None) -> None:
-    st.session_state["user"] = user
-    st.session_state["access_token"] = access_token
-    if refresh_token:
-        st.session_state["refresh_token"] = refresh_token
+def set_auth_session(user: dict[str, Any], access_token: str, refresh_token: str | None = None) -> bool:
+    token = access_token.strip() if isinstance(access_token, str) else ""
+    if not token or not isinstance(user, dict) or not user.get("id"):
+        clear_auth_session()
+        return False
+
+    st.session_state["user"] = {
+        "id": str(user["id"]),
+        "email": str(user.get("email") or "").strip().lower(),
+        "display_name": str(user.get("display_name") or "Candidate").strip() or "Candidate",
+    }
+    st.session_state["access_token"] = token
+    st.session_state["refresh_token"] = (
+        refresh_token.strip() if isinstance(refresh_token, str) and refresh_token.strip() else None
+    )
+    st.session_state["is_authenticated"] = True
+    return True
 
 
 def clear_auth_session() -> None:
+    st.session_state["is_authenticated"] = False
     for key in (
         "access_token",
         "refresh_token",
@@ -96,10 +120,17 @@ def api_request(
 
     if response.status_code >= 400:
         try:
-            detail = response.json().get("detail") or f"Request failed ({response.status_code})."
+            raw_detail = response.json().get("detail")
+            if isinstance(raw_detail, list) and raw_detail:
+                first_msg = str(raw_detail[0].get("msg") or f"Request failed ({response.status_code}).")
+                detail = first_msg.removeprefix("Value error, ").strip()
+            elif raw_detail:
+                detail = str(raw_detail)
+            else:
+                detail = f"Request failed ({response.status_code})."
         except ValueError:
             detail = f"Request failed ({response.status_code})."
-        return False, str(detail), response.status_code
+        return False, detail, response.status_code
 
     if response.status_code == 204 or not response.content:
         return True, {}, response.status_code

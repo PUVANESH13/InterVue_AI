@@ -60,8 +60,18 @@ with center:
                 submitted = st.form_submit_button("Create Account", type="primary", use_container_width=True)
 
             if submitted:
-                if not display_name.strip() or not email.strip() or not password:
+                normalized_name = display_name.strip()
+                normalized_email = email.strip().lower()
+                email_valid = (
+                    "@" in normalized_email
+                    and " " not in normalized_email
+                    and "." in normalized_email.split("@", 1)[1]
+                    and not normalized_email.startswith("@")
+                )
+                if not normalized_name or not normalized_email or not password:
                     st.error("Please fill out all required fields.")
+                elif not email_valid:
+                    st.error("Please enter a valid email address.")
                 elif password != confirm_password:
                     st.error("Passwords do not match.")
                 elif len(password) < 6:
@@ -74,23 +84,25 @@ with center:
                             "POST",
                             "/api/v1/auth/signup",
                             json_body={
-                                "display_name": display_name.strip(),
-                                "email": email.strip(),
+                                "display_name": normalized_name,
+                                "email": normalized_email,
                                 "password": password,
                             },
                         )
                     if not ok:
                         st.error(data)
-                    elif data.get("email_confirmation_required"):
-                        st.success(
-                            "Account created! Please check your email to confirm your address, then log in."
-                        )
-                        if st.button("Go to Login →", use_container_width=True):
-                            st.switch_page("pages/1_Login.py")
-                    elif data.get("access_token"):
-                        set_auth_session(data["user"], data["access_token"], data.get("refresh_token"))
-                        st.success("Account created and signed in!")
+                    elif isinstance(data, dict) and set_auth_session(
+                        data.get("user") or {},
+                        data.get("access_token") or "",
+                        data.get("refresh_token"),
+                    ):
+                        st.success("Account created! Taking you to your dashboard...")
                         st.switch_page("pages/3_Dashboard.py")
+                    else:
+                        st.error(
+                            "Your account could not be signed in automatically because no active session "
+                            "was returned. Please try logging in."
+                        )
 
             st.markdown(
                 '<div style="border-top:1px solid rgba(148,163,184,0.12);margin:1.15rem 0 0.85rem 0;"></div>'

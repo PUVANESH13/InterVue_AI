@@ -46,17 +46,23 @@ with center:
                 submitted = st.form_submit_button("Log In", type="primary", use_container_width=True)
 
             if submitted:
-                if not email.strip() or not password:
+                normalized_email = email.strip().lower()
+                if not normalized_email or not password:
                     st.error("Please enter both email and password.")
+                elif "@" not in normalized_email or " " in normalized_email or "." not in normalized_email.split("@", 1)[1]:
+                    st.error("Please enter a valid email address.")
                 else:
                     with st.spinner("Signing you in..."):
                         ok, data, _ = api_request(
                             "POST",
                             "/api/v1/auth/login",
-                            json_body={"email": email.strip(), "password": password},
+                            json_body={"email": normalized_email, "password": password},
                         )
-                    if ok and data.get("access_token"):
-                        set_auth_session(data["user"], data["access_token"], data.get("refresh_token"))
+                    if ok and isinstance(data, dict) and set_auth_session(
+                        data.get("user") or {},
+                        data.get("access_token") or "",
+                        data.get("refresh_token"),
+                    ):
                         st.success("Signed in successfully!")
                         st.switch_page("pages/3_Dashboard.py")
                     else:
@@ -77,7 +83,7 @@ with center:
                         ok, data, _ = api_request(
                             "POST",
                             "/api/v1/auth/reset-password",
-                            json_body={"email": reset_email.strip()},
+                            json_body={"email": reset_email.strip().lower()},
                         )
                         if ok:
                             st.success(data.get("message", "Password reset email sent if account exists."))

@@ -17,10 +17,11 @@ from backend.core.logging import logger
 class SupabaseClientError(Exception):
     """Raised when a Supabase request fails or is misconfigured."""
 
-    def __init__(self, message: str, status_code: int = 500):
+    def __init__(self, message: str, status_code: int = 500, error_code: str = ""):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+        self.error_code = error_code
 
 
 class SupabaseGateway:
@@ -87,20 +88,23 @@ class SupabaseGateway:
             raise SupabaseClientError("Could not reach Supabase service.", status_code=502) from exc
 
         if response.status_code >= 400:
-            detail = self._extract_error_message(response)
-            raise SupabaseClientError(detail, status_code=response.status_code)
+            detail, error_code = self._extract_error_info(response)
+            raise SupabaseClientError(detail, status_code=response.status_code, error_code=error_code)
         return response
 
     @staticmethod
-    def _extract_error_message(response: httpx.Response) -> str:
+    def _extract_error_info(response: httpx.Response) -> tuple[str, str]:
         try:
             data = response.json()
-            for key in ("msg", "message", "error_description", "error"):
-                if data.get(key):
-                    return str(data[key])
+            if isinstance(data, dict):
+                error_code = str(data.get("error_code") or data.get("code") or "")
+                for key in ("msg", "message", "error_description", "error"):
+                    if data.get(key):
+                        return str(data[key]), error_code
+                return f"Supabase request failed with status {response.status_code}.", error_code
         except ValueError:
             pass
-        return f"Supabase request failed with status {response.status_code}."
+        return f"Supabase request failed with status {response.status_code}.", ""
 
     # ------------------------------------------------------------------
     # Authentication
